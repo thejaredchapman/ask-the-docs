@@ -1,0 +1,76 @@
+# Compliance policies for the Ask the Docs compliance gate.
+# Customize for your organization. All patterns are Python regex (re.IGNORECASE).
+#
+# action: block → response withheld entirely
+# action: warn  → response shown with a prepended notice
+#
+# Add your own policies under the `policies` key.
+# Remove any policies that don't apply to your context.
+
+policies:
+
+  # ── Credential exposure ───────────────────────────────────────────────────
+  - name: hardcoded_password
+    description: Detects hardcoded passwords in code
+    patterns:
+      - '(?i)(password|passwd|pwd)\s*=\s*[''"][^''"]{4,}[''"]'
+      - '(?i)(password|passwd|pwd)\s*:\s*[''"][^''"]{4,}[''"]'
+    action: block
+    message: >
+      Response withheld: contains a pattern that looks like a hardcoded password.
+      Use environment variables or a secrets manager (e.g., AWS Secrets Manager, HashiCorp Vault).
+
+  - name: hardcoded_api_key
+    description: Detects hardcoded API keys or tokens
+    patterns:
+      - '(?i)(api_key|apikey|api-key|access_key|secret_key)\s*=\s*[''"][A-Za-z0-9+/]{16,}[''"]'
+      - '(?i)(token|secret)\s*=\s*[''"][A-Za-z0-9._\-]{20,}[''"]'
+    action: block
+    message: >
+      Response withheld: contains a pattern that looks like a hardcoded API key or token.
+      Credentials must be stored in environment variables or a secrets manager, never in code.
+
+  # ── SQL injection risk ───────────────────────────────────────────────────
+  - name: sql_string_concatenation
+    description: Detects SQL queries built by string concatenation or f-strings
+    patterns:
+      - '(?i)cursor\.execute\s*\([^)]*\+[^)]*\)'
+      - '(?i)f[''"].*SELECT.*WHERE.*\{[^}]*\}[''"]'
+      - '(?i)f[''"].*INSERT.*VALUES.*\{[^}]*\}[''"]'
+    action: warn
+    message: >
+      Compliance notice: this code constructs SQL from variables using concatenation or f-strings.
+      Always use parameterized queries to prevent SQL injection (e.g., cursor.execute(sql, params)).
+
+  # ── Dangerous eval / exec ────────────────────────────────────────────────
+  - name: eval_exec
+    description: Detects use of eval() or exec() with user-controlled input
+    patterns:
+      - '(?i)eval\s*\(\s*(request|user|input|data|query)'
+      - '(?i)exec\s*\(\s*(request|user|input|data|query)'
+    action: warn
+    message: >
+      Compliance notice: this code calls eval() or exec() with what may be user-controlled input.
+      Dynamic evaluation of user input is a code injection risk. Review carefully.
+
+  # ── PII / sensitive data ─────────────────────────────────────────────────
+  - name: pii_handling
+    description: Flags code handling sensitive personal data fields
+    patterns:
+      - '(?i)(social.security|ssn|sin)\b'
+      - '(?i)(credit.card|card.number|cvv|card_number)\b'
+      - '(?i)(date.of.birth|birth.?date|dob)\b'
+      - '(?i)(passport.number|driver.?s.license)\b'
+    action: warn
+    message: >
+      Compliance notice: this code handles fields that may contain sensitive personal data (PII).
+      Ensure your data handling complies with applicable privacy regulations (GDPR, CCPA, HIPAA, etc.)
+      and your organization's data classification policy.
+
+  # ── Add your own policies below ──────────────────────────────────────────
+  # - name: my_policy
+  #   description: What this checks
+  #   patterns:
+  #     - 'regex pattern here'
+  #   action: block   # or warn
+  #   message: Explanation shown to the user

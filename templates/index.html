@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ask the Docs</title>
+<!-- DOMPurify for XSS-safe markdown rendering -->
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<!-- marked.js for markdown parsing -->
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.0/marked.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0f0f0f;
+    --surface: #1a1a1a;
+    --border: #2a2a2a;
+    --accent: #d97757;
+    --accent-dim: #e8a87c;
+    --text: #e0e0e0;
+    --text-dim: #888;
+    --green: #4ec9b0;
+    --red: #e06c75;
+    --yellow: #e5c07b;
+    --code-bg: #111;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ── Header ── */
+  header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.8rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 1rem; color: var(--accent); font-weight: 600; }
+  header .subtitle { font-size: 0.75rem; color: var(--text-dim); }
+
+  .repo-select {
+    margin-left: auto;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.35rem 0.75rem;
+    border-radius: 4px;
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+  .repo-select:focus { outline: 1px solid var(--accent); }
+
+  .agent-badge {
+    font-size: 0.7rem;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid;
+  }
+  .agent-badge.on  { color: var(--green); border-color: var(--green); }
+  .agent-badge.off { color: var(--text-dim); border-color: var(--border); }
+
+  /* ── Messages ── */
+  #messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+
+  .msg { max-width: 48rem; width: 100%; }
+  .msg.user { align-self: flex-end; }
+  .msg.assistant { align-self: flex-start; }
+
+  .msg-bubble {
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    line-height: 1.6;
+  }
+  .msg.user .msg-bubble {
+    background: #1e2a3a;
+    border: 1px solid #2a3d52;
+    color: var(--text);
+  }
+  .msg.assistant .msg-bubble {
+    background: var(--surface);
+    border: 1px solid var(--border);
+  }
+
+  /* Markdown styles inside assistant bubbles */
+  .msg-bubble h1, .msg-bubble h2, .msg-bubble h3 { color: var(--accent-dim); margin: 0.8rem 0 0.4rem; }
+  .msg-bubble p { margin-bottom: 0.5rem; }
+  .msg-bubble code {
+    background: var(--code-bg);
+    color: #ce9178;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-family: 'Fira Code', 'Cascadia Code', monospace;
+    font-size: 0.85em;
+  }
+  .msg-bubble pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    overflow-x: auto;
+    margin: 0.5rem 0;
+  }
+  .msg-bubble pre code { background: transparent; color: #d4d4d4; padding: 0; }
+  .msg-bubble ul, .msg-bubble ol { padding-left: 1.4rem; margin-bottom: 0.5rem; }
+  .msg-bubble li { margin-bottom: 0.2rem; }
+  .msg-bubble a { color: var(--accent); }
+  .msg-bubble strong { color: var(--accent-dim); }
+  .msg-bubble blockquote {
+    border-left: 3px solid var(--border);
+    margin: 0.5rem 0;
+    padding-left: 0.8rem;
+    color: var(--text-dim);
+  }
+
+  .msg-meta {
+    font-size: 0.7rem;
+    color: var(--text-dim);
+    margin-top: 0.4rem;
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+  }
+  .route-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.65rem;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+  }
+
+  .blocked-msg {
+    background: #2a0f12;
+    border: 1px solid var(--red);
+    border-radius: 6px;
+    padding: 0.75rem 1rem;
+    color: #f08090;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  .warning-msg {
+    background: #2a2000;
+    border: 1px solid var(--yellow);
+    border-radius: 6px;
+    padding: 0.5rem 0.75rem;
+    color: var(--yellow);
+    font-size: 0.8rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .sources {
+    margin-top: 0.5rem;
+    font-size: 0.72rem;
+    color: var(--text-dim);
+  }
+  .sources span { display: inline-block; margin-right: 0.5rem; }
+
+  /* Cursor blink during streaming */
+  .streaming::after {
+    content: "▋";
+    animation: blink 0.7s step-end infinite;
+    color: var(--accent);
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* ── Input area ── */
+  #input-area {
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    padding: 1rem 1.5rem;
+    flex-shrink: 0;
+  }
+  #input-row {
+    display: flex;
+    gap: 0.75rem;
+    max-width: 48rem;
+    margin: 0 auto;
+  }
+  #query {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 0.6rem 0.9rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    resize: none;
+    line-height: 1.5;
+    min-height: 2.5rem;
+    max-height: 8rem;
+    font-family: inherit;
+  }
+  #query:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+  #query::placeholder { color: var(--text-dim); }
+
+  #send-btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    padding: 0.6rem 1.2rem;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    cursor: pointer;
+    font-weight: 500;
+    align-self: flex-end;
+    transition: opacity 0.15s;
+  }
+  #send-btn:hover { opacity: 0.85; }
+  #send-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .empty-state {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 4rem 2rem;
+    align-self: center;
+  }
+  .empty-state h2 { color: var(--accent); font-size: 1.4rem; margin-bottom: 0.5rem; }
+  .empty-state p { font-size: 0.85rem; max-width: 30rem; margin: 0 auto; }
+  .example-queries { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; }
+  .example-q {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 0.5rem 0.85rem;
+    font-size: 0.82rem;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text-dim);
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .example-q:hover { border-color: var(--accent); color: var(--text); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Ask the Docs</h1>
+    <div class="subtitle">RAG-powered documentation search</div>
+  </div>
+  <span class="agent-badge {{ 'on' if agent_enabled else 'off' }}">
+    agent routing {{ 'on' if agent_enabled else 'off' }}
+  </span>
+  <select class="repo-select" id="repo-select">
+    <option value="">All repos</option>
+  </select>
+</header>
+
+<div id="messages">
+  <div class="empty-state" id="empty-state">
+    <h2>Ask the Docs</h2>
+    <p>Ask any question about your indexed documentation. The answer is grounded in your codebase, not training data.</p>
+    <div class="example-queries">
+      <button class="example-q" onclick="prefill('How do I authenticate API requests?')">How do I authenticate API requests?</button>
+      <button class="example-q" onclick="prefill('What environment variables are required?')">What environment variables are required?</button>
+      <button class="example-q" onclick="prefill('How does error handling work across services?')">How does error handling work across services?</button>
+    </div>
+  </div>
+</div>
+
+<div id="input-area">
+  <div id="input-row">
+    <textarea id="query" placeholder="Ask a question about your docs…" rows="1"></textarea>
+    <button id="send-btn" onclick="sendQuery()">Ask</button>
+  </div>
+</div>
+
+<script>
+marked.setOptions({ breaks: true, gfm: true });
+
+const messagesEl   = document.getElementById('messages');
+const queryEl      = document.getElementById('query');
+const sendBtn      = document.getElementById('send-btn');
+const emptyState   = document.getElementById('empty-state');
+const repoSelect   = document.getElementById('repo-select');
+
+// ── Load repos ────────────────────────────────────────────────────────────────
+fetch('/repos').then(r => r.json()).then(repos => {
+  repos.forEach(repo => {
+    const opt = document.createElement('option');
+    opt.value = repo;
+    opt.textContent = repo;
+    repoSelect.appendChild(opt);
+  });
+}).catch(() => {});
+
+// ── Auto-resize textarea ──────────────────────────────────────────────────────
+queryEl.addEventListener('input', () => {
+  queryEl.style.height = 'auto';
+  queryEl.style.height = Math.min(queryEl.scrollHeight, 128) + 'px';
+});
+queryEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendQuery(); }
+});
+
+function prefill(text) {
+  queryEl.value = text;
+  queryEl.focus();
+}
+
+// ── Send query ────────────────────────────────────────────────────────────────
+function sendQuery() {
+  const query = queryEl.value.trim();
+  if (!query || sendBtn.disabled) return;
+
+  emptyState && (emptyState.style.display = 'none');
+
+  // User bubble
+  appendMessage('user', query);
+  queryEl.value = '';
+  queryEl.style.height = 'auto';
+
+  // Assistant bubble (streaming)
+  const { bubble, meta, sourcesEl } = appendAssistantBubble();
+  sendBtn.disabled = true;
+  bubble.classList.add('streaming');
+
+  let routeLabel = '';
+  let tokens = [];
+
+  const es = new EventSource('/ask?' + new URLSearchParams({ query, repo: repoSelect.value }));
+
+  // Use POST via fetch + manually handle SSE for POST
+  // (EventSource only supports GET — use fetch + ReadableStream instead)
+  es.close();
+
+  fetch('/ask', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ query, repo: repoSelect.value || null }),
+  }).then(async res => {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        if (!line.startsWith('data: ')) continue;
+        const json = line.slice(6).trim();
+        if (!json) continue;
+        try {
+          const msg = JSON.parse(json);
+          handleEvent(msg, bubble, meta, sourcesEl, tokens);
+          if (msg.type === 'done' || msg.type === 'error' || msg.type === 'blocked') break;
+        } catch {}
+      }
+    }
+  }).catch(err => {
+    bubble.innerHTML = `<span style="color:var(--red)">Connection error: ${err.message}</span>`;
+  }).finally(() => {
+    bubble.classList.remove('streaming');
+    sendBtn.disabled = false;
+    queryEl.focus();
+    scrollToBottom();
+  });
+}
+
+function handleEvent(msg, bubble, meta, sourcesEl, tokens) {
+  switch (msg.type) {
+    case 'route':
+      meta.innerHTML = `<span class="route-tag">${msg.data}</span>`;
+      break;
+
+    case 'token':
+      tokens.push(msg.data);
+      bubble.innerHTML = DOMPurify.sanitize(marked.parse(tokens.join('')));
+      scrollToBottom();
+      break;
+
+    case 'done':
+      if (msg.sources && msg.sources.length) {
+        sourcesEl.innerHTML = '<strong>Sources:</strong> ' +
+          msg.sources.map(s => `<span title="${s.source}">${s.repo}/${s.source} (${s.score})</span>`).join('');
+      }
+      break;
+
+    case 'blocked':
+      bubble.innerHTML = `<div class="blocked-msg">${DOMPurify.sanitize(marked.parse(msg.data))}</div>`;
+      break;
+
+    case 'warning':
+      bubble.innerHTML = `<div class="warning-msg">${DOMPurify.sanitize(marked.parse(msg.data))}</div>` + bubble.innerHTML;
+      break;
+
+    case 'error':
+      bubble.innerHTML = `<span style="color:var(--red)">${DOMPurify.sanitize(msg.data)}</span>`;
+      break;
+  }
+}
+
+function appendMessage(role, text) {
+  const msg = document.createElement('div');
+  msg.className = `msg ${role}`;
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  bubble.textContent = text;
+  msg.appendChild(bubble);
+  messagesEl.appendChild(msg);
+  scrollToBottom();
+  return bubble;
+}
+
+function appendAssistantBubble() {
+  const msg = document.createElement('div');
+  msg.className = 'msg assistant';
+  const bubble = document.createElement('div');
+  bubble.className = 'msg-bubble';
+  const meta = document.createElement('div');
+  meta.className = 'msg-meta';
+  const sourcesEl = document.createElement('div');
+  sourcesEl.className = 'sources';
+  msg.append(bubble, meta, sourcesEl);
+  messagesEl.appendChild(msg);
+  scrollToBottom();
+  return { bubble, meta, sourcesEl };
+}
+
+function scrollToBottom() {
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+</script>
+</body>
+</html>

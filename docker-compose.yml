@@ -1,0 +1,20 @@
+services:
+  app:
+    build: .
+    ports:
+      - "${PORT:-5000}:5000"
+    env_file: .env
+    volumes:
+      - ./data:/app/data       # persist FAISS index
+      - ./docs:/app/docs       # mount docs for re-indexing
+      - ./policies:/app/policies
+    restart: unless-stopped
+
+  # Optional: run the Discourse bot as a separate service
+  # discourse-bot:
+  #   build: .
+  #   command: python discourse_bot.py --interval 1800
+  #   env_file: .env
+  #   volumes:
+  #     - ./data:/app/data
+  #   restart: unless-stopped
